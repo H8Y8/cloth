@@ -1,0 +1,211 @@
+// Virtual Try-On MVP Database Schema
+// This schema defines all the database models and relationships
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model - tracks device-based users for anonymous usage
+model User {
+  id               String   @id @default(cuid())
+  deviceId         String   @unique
+  ipAddress        String
+  dailyUsageCount  Int      @default(0)
+  lastUsedAt       DateTime @default(now())
+  isBlocked        Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  files            UploadedFile[]
+  jobs             TryOnJob[]
+  moderationResults ContentModerationResult[]
+
+  @@map("users")
+}
+
+// File upload model - tracks uploaded photos and product images
+model UploadedFile {
+  id               String            @id @default(cuid())
+  userId           String
+  filename         String
+  originalName     String
+  mimeType         String
+  size             Int
+  url              String
+  fileType         FileType
+  processingStatus ProcessingStatus  @default(PENDING)
+  metadata         Json?
+  expiresAt        DateTime
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  // Relations
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  personPhotoJobs  TryOnJob[]        @relation("PersonPhoto")
+  productImageJobs TryOnJob[]        @relation("ProductImage")
+  moderationResults ContentModerationResult[]
+
+  @@map("uploaded_files")
+}
+
+// Virtual try-on job model - tracks processing jobs
+model TryOnJob {
+  id                      String          @id @default(cuid())
+  userId                  String
+  status                  JobStatus       @default(QUEUED)
+  personPhotoId           String
+  productImageId          String
+  intermediateResultUrl   String?
+  finalResultUrls         String[]
+  processingStartedAt     DateTime?
+  processingCompletedAt   DateTime?
+  errorMessage            String?
+  errorCode               String?
+  costUsd                 Float           @default(0.0)
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+
+  // Relations
+  user                    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  personPhoto             UploadedFile    @relation("PersonPhoto", fields: [personPhotoId], references: [id])
+  productImage            UploadedFile    @relation("ProductImage", fields: [productImageId], references: [id])
+  qualityMetrics          QualityMetrics?
+  processingLogs          ProcessingLog[]
+
+  @@map("tryon_jobs")
+}
+
+// Quality metrics for evaluating try-on results
+model QualityMetrics {
+  id               String   @id @default(cuid())
+  jobId            String   @unique
+  lpipsScore       Float
+  ssimScore        Float
+  arcfaceSimilarity Float
+  processingTimeMs Int
+  seamQualityScore Float?
+  createdAt        DateTime @default(now())
+
+  // Relations
+  job              TryOnJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("quality_metrics")
+}
+
+// Processing logs for debugging and monitoring
+model ProcessingLog {
+  id        String          @id @default(cuid())
+  jobId     String
+  step      ProcessingStep
+  status    ProcessingStatus
+  message   String?
+  metadata  Json?
+  startTime DateTime        @default(now())
+  endTime   DateTime?
+  duration  Int?            // Duration in milliseconds
+
+  // Relations
+  job       TryOnJob        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("processing_logs")
+}
+
+// Content moderation results
+model ContentModerationResult {
+  id           String         @id @default(cuid())
+  fileId       String
+  userId       String
+  isApproved   Boolean
+  flags        String[]
+  confidence   Float
+  reviewedAt   DateTime       @default(now())
+  moderatorId  String?
+
+  // Relations
+  file         UploadedFile   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("content_moderation_results")
+}
+
+// Rate limiting tracking
+model RateLimitLog {
+  id           String   @id @default(cuid())
+  identifier   String   // IP address or device ID
+  action       String   // Type of action (upload, process, etc.)
+  count        Int      @default(1)
+  windowStart  DateTime
+  windowEnd    DateTime
+  createdAt    DateTime @default(now())
+
+  @@map("rate_limit_logs")
+}
+
+// System metrics and monitoring
+model SystemMetrics {
+  id             String   @id @default(cuid())
+  metricName     String
+  metricValue    Float
+  unit           String?
+  tags           Json?
+  timestamp      DateTime @default(now())
+
+  @@map("system_metrics")
+}
+
+// Cost tracking for budget monitoring
+model CostTracking {
+  id              String   @id @default(cuid())
+  jobId           String?
+  service         String   // 'vton', 'nano_banana', 'storage', etc.
+  costUsd         Float
+  description     String?
+  billingDate     DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@map("cost_tracking")
+}
+
+// Enums
+enum FileType {
+  PERSON_PHOTO
+  PRODUCT_IMAGE
+}
+
+enum ProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum JobStatus {
+  QUEUED
+  PREPROCESSING
+  VTON_PROCESSING
+  POSTPROCESSING
+  BEAUTIFYING
+  COMPLETED
+  FAILED
+}
+
+enum ProcessingStep {
+  UPLOAD
+  VALIDATION
+  CONTENT_MODERATION
+  PREPROCESSING
+  PERSON_SEGMENTATION
+  PRODUCT_SEGMENTATION
+  POSE_DETECTION
+  VTON_PROCESSING
+  POSTPROCESSING
+  BEAUTIFYING
+  WATERMARKING
+  FINALIZATION
+}

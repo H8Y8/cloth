@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: vtryon_postgres
+    environment:
+      POSTGRES_DB: virtual_tryon
+      POSTGRES_USER: vtryon_user
+      POSTGRES_PASSWORD: vtryon_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - vtryon_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: vtryon_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - vtryon_network
+
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: vtryon_redis_ui
+    environment:
+      REDIS_HOSTS: local:redis:6379
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis
+    networks:
+      - vtryon_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  vtryon_network:
+    driver: bridge
