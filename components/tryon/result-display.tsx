@@ -2,8 +2,6 @@
 
 import { useState } from 'react'
 import { 
-  ArrowDownTrayIcon, 
-  ShareIcon, 
   ArrowPathIcon,
   StarIcon,
   SparklesIcon,
@@ -20,7 +18,6 @@ interface ResultDisplayProps {
 
 export function ResultDisplay({ session, onStartOver, className }: ResultDisplayProps) {
   const [activeTab, setActiveTab] = useState<'result' | 'comparison'>('result')
-  const [isDownloading, setIsDownloading] = useState(false)
   const [rating, setRating] = useState<number | null>(null)
   const [showRefinement, setShowRefinement] = useState(false)
   const [isRefining, setIsRefining] = useState(false)
@@ -67,64 +64,6 @@ export function ResultDisplay({ session, onStartOver, className }: ResultDisplay
     confidence: 0.88
   }
 
-  const handleDownload = async () => {
-    setIsDownloading(true)
-    
-    try {
-      if (result.generatedImageUrl) {
-        // Download the actual generated image
-        const link = document.createElement('a')
-        
-        if (result.generatedImageUrl.startsWith('data:')) {
-          // If it's a data URL, download directly
-          link.href = result.generatedImageUrl
-          link.download = `vton-result-${Date.now()}.png`
-        } else {
-          // If it's a regular URL, fetch and download
-          const response = await fetch(result.generatedImageUrl)
-          const blob = await response.blob()
-          const url = URL.createObjectURL(blob)
-          link.href = url
-          link.download = `vton-result-${Date.now()}.png`
-        }
-        
-        link.click()
-        
-        // Clean up object URL if created
-        if (!result.generatedImageUrl.startsWith('data:')) {
-          setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-        }
-      } else {
-        // Fallback to mock result if no generated image
-        const link = document.createElement('a')
-        link.href = mockResult.resultImageUrl
-        link.download = `vton-result-${Date.now()}.jpg`
-        link.click()
-      }
-    } catch (error) {
-      console.error('Download failed:', error)
-    }
-    
-    setIsDownloading(false)
-  }
-
-  const handleShare = async () => {
-    if (navigator.share && navigator.canShare) {
-      try {
-        await navigator.share({
-          title: 'My Virtual Try-On Result',
-          text: 'Check out my virtual try-on result from VTON AI!',
-          url: window.location.href
-        })
-      } catch (error) {
-        console.error('Share failed:', error)
-      }
-    } else {
-      // Fallback to clipboard
-      navigator.clipboard.writeText(window.location.href)
-      // Could show toast notification here
-    }
-  }
 
   const handleRating = (stars: number) => {
     setRating(stars)
@@ -251,36 +190,13 @@ export function ResultDisplay({ session, onStartOver, className }: ResultDisplay
           </div>
 
           {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Button
-              size="lg"
-              onClick={handleDownload}
-              loading={isDownloading}
-              className="flex items-center gap-2"
-            >
-              <div className="flex items-center gap-2">
-                <ArrowDownTrayIcon className="w-5 h-5" />
-                下載結果
-              </div>
-            </Button>
-            
-            <Button
-              size="lg"
-              variant="tertiary"
-              onClick={handleShare}
-              className="flex items-center gap-2"
-            >
-              <div className="flex items-center gap-2">
-                <ShareIcon className="w-5 h-5" />
-                分享
-              </div>
-            </Button>
-            
+          <div className="flex justify-center">
             <Button
               size="lg"
               variant="secondary"
               onClick={onStartOver}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2 min-h-[48px] touch-manipulation"
+              style={{ WebkitTapHighlightColor: 'transparent' }}
             >
               <div className="flex items-center gap-2">
                 <ArrowPathIcon className="w-5 h-5" />

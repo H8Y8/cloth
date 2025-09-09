@@ -22,35 +22,35 @@ const processingSteps: ProgressStep[] = [
     id: 'upload',
     title: '處理圖片',
     description: '分析上傳的照片',
-    estimatedTime: 2000, // 2s
+    estimatedTime: 3000, // 3s
     status: 'pending'
   },
   {
     id: 'pose',
     title: '姿勢識別',
     description: '檢測身體姿勢和關鍵點',
-    estimatedTime: 3000, // 3s
+    estimatedTime: 5000, // 5s
     status: 'pending'
   },
   {
     id: 'segmentation',
     title: '圖像分割',
     description: '分離服裝和背景',
-    estimatedTime: 4000, // 4s
+    estimatedTime: 6000, // 6s
     status: 'pending'
   },
   {
     id: 'generation',
     title: 'AI 生成',
     description: '生成虛擬試穿結果',
-    estimatedTime: 6000, // 6s
+    estimatedTime: 10000, // 10s
     status: 'pending'
   },
   {
     id: 'optimization',
     title: '最後處理',
     description: '優化和水印處理',
-    estimatedTime: 2000, // 2s
+    estimatedTime: 3000, // 3s
     status: 'pending'
   }
 ]
@@ -129,7 +129,7 @@ export function ProgressTracker({ session, className }: ProgressTrackerProps) {
           AI 正在發揮魔法
         </h1>
         <p className="text-gray-600">
-          正在處理您的虛擬試穿… 通常需要 15-20 秒
+          正在處理您的虛擬試穿… 通常需要 25-30 秒
         </p>
       </div>
 

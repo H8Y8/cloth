@@ -6,6 +6,7 @@ import { AppStateProvider } from '../stores/app-state'
 // import { PWAProvider } from '../components/pwa/pwa-provider'
 import { MemoryProvider } from '../hooks/useMemoryContext'
 import { ToastProvider } from '../components/ui/toast'
+import { StorageInitializer } from '../components/storage-initializer'
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -39,6 +40,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <StorageInitializer />
       <ToastProvider>
         <MemoryProvider enableAutoCleanup={true} enableAlerts={true}>
           <AppStateProvider>

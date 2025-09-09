@@ -80,6 +80,9 @@ interface AppState {
   setIsUploading: (isUploading: boolean) => void
   setIsProcessing: (isProcessing: boolean) => void
   
+  // Storage management
+  safeUpdate: (updates: Partial<AppState>) => void
+  
   // Cleanup actions
   clearSession: () => void
   reset: () => void
@@ -176,12 +179,36 @@ const createAppStore = () =>
           setIsUploading: (isUploading) => set({ isUploading }),
           setIsProcessing: (isProcessing) => set({ isProcessing }),
           
-          clearSession: () =>
-            set({
+          // Safe storage update with quota management
+          safeUpdate: (updates: Partial<AppState>) => {
+            try {
+              set(updates)
+            } catch (error) {
+              if (error instanceof Error && error.name === 'QuotaExceededError') {
+                console.warn('Storage quota exceeded, clearing old data...')
+                // Clear old sessions and try again
+                const state = get()
+                const recentSessions = state.tryOnSessions.slice(-2) // Keep only 2 most recent
+                set({ 
+                  ...updates,
+                  tryOnSessions: recentSessions,
+                  uploadedImages: [] // Clear uploaded images cache
+                })
+              } else {
+                console.error('State update failed:', error)
+                throw error
+              }
+            }
+          },
+          
+          clearSession: () => {
+            const { safeUpdate } = get()
+            safeUpdate({
               currentPersonImage: null,
               currentProductImage: null,
               currentSession: null,
-            }),
+            })
+          },
             
           reset: () =>
             set({
@@ -196,25 +223,43 @@ const createAppStore = () =>
         }),
         {
           name: 'vton-app-state',
-          partialize: (state) => ({
-            theme: state.theme,
-            deviceId: state.deviceId,
-            // Don't persist sensitive data or large objects
-            tryOnSessions: state.tryOnSessions.map(session => ({
-              ...session,
-              // Remove File objects and preview URLs (not serializable)
-              personImage: {
-                ...session.personImage,
-                file: undefined as any,
-                preview: undefined as any,
-              },
-              productImage: {
-                ...session.productImage,
-                file: undefined as any,
-                preview: undefined as any,
-              },
-            })),
-          }),
+          partialize: (state) => {
+            // Only keep last 5 sessions to prevent storage quota issues
+            const recentSessions = state.tryOnSessions
+              .slice(-5)
+              .map(session => ({
+                ...session,
+                // Remove File objects and preview URLs (not serializable)
+                personImage: {
+                  ...session.personImage,
+                  file: undefined as any,
+                  preview: undefined as any,
+                },
+                productImage: {
+                  ...session.productImage,
+                  file: undefined as any,
+                  preview: undefined as any,
+                },
+              }))
+
+            return {
+              theme: state.theme,
+              deviceId: state.deviceId,
+              tryOnSessions: recentSessions,
+            }
+          },
+          // Add storage error handling
+          onRehydrateStorage: () => (state, error) => {
+            if (error) {
+              console.error('Storage rehydration failed:', error)
+              // Clear corrupted storage
+              try {
+                localStorage.removeItem('vton-app-state')
+              } catch (e) {
+                console.error('Failed to clear storage:', e)
+              }
+            }
+          },
         }
       ),
       { name: 'vton-app-store' }

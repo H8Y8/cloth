@@ -483,17 +483,78 @@ export class NanoBananaAPIClient implements INanoBananaAPIService {
   }
 
   private async prepareAPIRequest(request: NanoBananaRequest): Promise<any> {
-    // Convert image to base64 if it's a buffer or fetch from URL
-    let imageData = request.input.vtonResult.url
-    
-    if (request.input.vtonResult.buffer) {
-      // Convert buffer to base64 data URL
-      const base64 = request.input.vtonResult.buffer.toString('base64')
-      const mimeType = request.input.vtonResult.metadata?.format || 'image/jpeg'
-      imageData = `data:${mimeType};base64,${base64}`
-    } else if (request.input.vtonResult.url && !request.input.vtonResult.url.startsWith('data:') && !request.input.vtonResult.url.startsWith('http')) {
-      // If it's a local file path, we need to convert it
-      throw new Error('Local file paths not supported. Use buffer or data URL instead.')
+    // Helper function to convert image data to proper format
+    const convertImageData = (imageData: any, fallbackFormat = 'image/jpeg') => {
+      if (!imageData) return null
+      
+      if (imageData.buffer) {
+        const base64 = imageData.buffer.toString('base64')
+        const mimeType = imageData.metadata?.format || fallbackFormat
+        return `data:${mimeType};base64,${base64}`
+      } else if (imageData.url) {
+        if (imageData.url.startsWith('data:') || imageData.url.startsWith('http')) {
+          return imageData.url
+        } else {
+          throw new Error('Local file paths not supported. Use buffer or data URL instead.')
+        }
+      }
+      return null
+    }
+
+    // Convert all available images
+    const vtonResultData = convertImageData(request.input.vtonResult)
+    const originalImageData = convertImageData(request.input.originalImage)
+    const personImageData = convertImageData(request.input.personImage)
+    const garmentImageData = convertImageData(request.input.garmentImage)
+
+    // Ensure we have at least the VTON result
+    if (!vtonResultData) {
+      throw new Error('VTON result image is required')
+    }
+
+    // Build content array with proper image ordering
+    const content: any[] = [
+      {
+        type: 'text',
+        text: `${request.input.editingPrompt}
+
+IMPORTANT INSTRUCTIONS:
+- The first image is the virtual try-on result that needs enhancement
+- Preserve the person's face, hair, skin tone, and body proportions EXACTLY
+- Only enhance the clothing fit, lighting, and fabric realism
+- Do NOT change the person's identity or facial features
+- Do NOT let clothing patterns overpower the person's appearance
+- Focus on seamless blending between person and garment`
+      },
+      {
+        type: 'image_url',
+        image_url: { url: vtonResultData }
+      }
+    ]
+
+    // Add original person image if available (for face consistency reference)
+    if (originalImageData || personImageData) {
+      const referenceImage = originalImageData || personImageData
+      content.push({
+        type: 'image_url',
+        image_url: { url: referenceImage }
+      })
+      
+      // Update prompt to reference the second image
+      content[0].text += `
+- The second image shows the original person - use this as reference for maintaining facial features and body proportions`
+    }
+
+    // Add garment image if available (for texture/color reference)
+    if (garmentImageData) {
+      content.push({
+        type: 'image_url',
+        image_url: { url: garmentImageData }
+      })
+      
+      // Update prompt to reference the third image
+      content[0].text += `
+- The third image shows the original garment - use this for accurate color and texture reference`
     }
 
     return {
@@ -501,20 +562,10 @@ export class NanoBananaAPIClient implements INanoBananaAPIService {
       messages: [
         {
           role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: request.input.editingPrompt
-            },
-            {
-              type: 'image_url',
-              image_url: {
-                url: imageData
-              }
-            }
-          ]
+          content
         }
       ],
+      modalities: ["image", "text"], // Required for image output
       max_tokens: request.options?.maxTokens || 2000,
       temperature: request.options?.temperature || 0.3,
       top_p: request.options?.topP || 0.9
@@ -569,13 +620,36 @@ export class NanoBananaAPIClient implements INanoBananaAPIService {
     const costEstimate = 0 // Free tier
     
     // Extract the enhanced image from Gemini response
-    // Note: Gemini 2.5 Flash returns text description, not actual image
-    // For a real implementation, you'd need to use a different approach
+    // According to API docs: image appears in choices[0].message.images[*].image_url.url
+    let enhancedImageUrl = originalRequest.input.vtonResult.url // Fallback to original
+    let enhancement = 'Image processed successfully'
+    
+    try {
+      // Check for generated image in the response
+      const generatedImages = apiResponse.choices?.[0]?.message?.images
+      if (generatedImages && generatedImages.length > 0) {
+        enhancedImageUrl = generatedImages[0].image_url.url
+        console.log('✅ Successfully extracted generated image from Nano Banana API')
+      } else {
+        console.warn('⚠️ No generated image found in Nano Banana response, using original')
+        // Log the response structure for debugging
+        console.log('API Response structure:', JSON.stringify(apiResponse, null, 2))
+      }
+      
+      // Also get text enhancement description if available
+      if (apiResponse.choices?.[0]?.message?.content) {
+        enhancement = apiResponse.choices[0].message.content
+      }
+    } catch (error) {
+      console.error('❌ Error extracting image from Nano Banana response:', error)
+      // Continue with fallback
+    }
+    
     const enhancedImageData = {
       ...originalRequest.input.vtonResult,
       imageId: `enhanced_${Date.now()}`,
-      url: originalRequest.input.vtonResult.url, // Keep original for now
-      enhancement: apiResponse.choices?.[0]?.message?.content || 'Image processed successfully'
+      url: enhancedImageUrl, // Now uses generated image or falls back to original
+      enhancement
     }
     
     return {

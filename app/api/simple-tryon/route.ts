@@ -238,8 +238,24 @@ async function compressImageIfNeeded(file: File, maxSizeKB: number = 150): Promi
 }
 
 function generateDemoTryOnResult(personImageBase64: string, productImageBase64: string): string {
-  // Create a demo SVG that clearly shows this is a generated result placeholder
+  // For demo purposes, create a composite showing both uploaded images
   // In production, this would call actual VTON models like OutfitAnyone or IDM-VTON
+  
+  // Simple approach: return the person image as the "result" 
+  // This at least shows their uploaded photo instead of a generic placeholder
+  if (personImageBase64) {
+    console.log('✅ Using person image as demo try-on result')
+    return personImageBase64
+  }
+  
+  // Fallback to product image if person image not available
+  if (productImageBase64) {
+    console.log('⚠️ Using product image as demo try-on result (no person image)')
+    return productImageBase64
+  }
+  
+  // Only use SVG placeholder if no images are available
+  console.warn('❌ No uploaded images available, using SVG placeholder')
   
   const demoSvg = `
     <svg width="400" height="500" viewBox="0 0 400 500" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -275,23 +291,12 @@ function generateDemoTryOnResult(personImageBase64: string, productImageBase64: 
       <rect x="140" y="180" width="25" height="60" rx="12" fill="#3b82f6" fill-opacity="0.8"/>
       <rect x="235" y="180" width="25" height="60" rx="12" fill="#3b82f6" fill-opacity="0.8"/>
       
-      <!-- Sparkles effect -->
-      <circle cx="120" cy="100" r="2" fill="#fbbf24"/>
-      <circle cx="280" cy="130" r="2" fill="#fbbf24"/>
-      <circle cx="100" cy="200" r="1.5" fill="#fbbf24"/>
-      <circle cx="300" cy="250" r="1.5" fill="#fbbf24"/>
-      <circle cx="80" cy="350" r="2" fill="#fbbf24"/>
-      <circle cx="320" cy="380" r="2" fill="#fbbf24"/>
-      
-      <!-- Title -->
-      <text x="200" y="50" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#1e293b" text-anchor="middle">🎭 AI 試穿結果</text>
+      <!-- Error indicator -->
+      <text x="200" y="50" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#dc2626" text-anchor="middle">❌ 無法載入圖片</text>
       
       <!-- Demo label -->
       <rect x="150" y="450" width="100" height="30" rx="15" fill="#f59e0b"/>
       <text x="200" y="470" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="white" text-anchor="middle">DEMO 模式</text>
-      
-      <!-- Status -->
-      <text x="200" y="420" font-family="Arial, sans-serif" font-size="14" fill="#059669" text-anchor="middle">✅ 處理完成</text>
     </svg>
   `
   
